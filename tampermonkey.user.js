@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tealium event capture — Treehouse
 // @namespace    treehouse.analytics
-// @version      10.14
+// @version      10.15
 // @description  Logs every utag view/link event, every client-to-server Tealium beacon (i.gif, /event) AND the vendor pixels the tags fire (Meta, GA4, Google Ads, UET/Bing, Clarity, Awin, Reddit, Addrevenue, Thribee, Meta CAPI Gateway, OpenAI, Snapchat, TikTok, LinkedIn, Google Ad Manager, Dignify chat) — plus a discovery survey of any third-party tracking endpoint NOT in the catalogue, attributed to the script that fired it. On-screen field picker and JSON/CSV export, persists across page loads and tabs.
 // @match        *://*.rentaroof.co.uk/*
 // @match        *://*.huurwoningen.nl/*
@@ -55,7 +55,7 @@
   // Shown on the TAGS pill while the panel is open. Must equal @version in the
   // header: the Chrome extension has no GM_info to read it from, so it lives
   // here too, and extension/build.py (run on every PR) fails if they differ.
-  var VERSION = '10.14';
+  var VERSION = '10.15';
   // ───────────────────────────────────────────────────────────────────────────
   // CATALOGUE — every attribute the picker offers.
   // Everything here is always CAPTURED; the picker controls what is DISPLAYED
@@ -864,7 +864,12 @@
     { name: 'Campaign (UTM)', keys: [
       'qp.utm_source', 'qp.utm_medium', 'qp.utm_campaign', 'qp.utm_term',
       'qp.utm_content', 'qp.utm_id', 'qp.utm_source_platform',
-      'qp.utm_creative_format', 'qp.utm_marketing_tactic'
+      'qp.utm_creative_format', 'qp.utm_marketing_tactic',
+      // Not from the site: the Collect tag's own extension ("Collect - Strip
+      // click ids without Targeting consent") removes the click ids from a
+      // visitor without C0004 and keeps only which network the click came from.
+      // So it shows on i.gif beacons, never in utag_data, and only without C0004.
+      'paid_click_source'
     ], labels: {
       'qp.utm_source':          'Traffic source (google, newsletter …)',
       'qp.utm_medium':          'Medium (cpc, email, social …)',
@@ -874,7 +879,8 @@
       'qp.utm_id':              'Campaign id',
       'qp.utm_source_platform': 'Buying platform (DV360, SA360 …)',
       'qp.utm_creative_format': 'Creative format',
-      'qp.utm_marketing_tactic': 'Targeting tactic (remarketing …)'
+      'qp.utm_marketing_tactic': 'Targeting tactic (remarketing …)',
+      'paid_click_source':       'Ad network of a click id, only without C0004'
     }},
     // ─────────────────────────────────────────────────────────────────────────
     // SCOPED GROUP. These are Reddit's own pixel parameters as they appear on the
@@ -1933,6 +1939,9 @@
   // already shows key by key, also off) and ls.seenListings (up to 500 ids).
   var TICKED_10_12 = ['odp.listing_type', 'odp.price_sale', 'ls.th_serp_clicks',
                       'ls.tealium_va_update', 'ss.maze*'];
+  // 10.15: paid_click_source, set by the Collect strip extension on every web
+  // profile since 03-12. Ticked so a reject-then-land test shows it at once.
+  var TICKED_10_15 = ['paid_click_source'];
   // Ticked on first run.
   var DEFAULT_ON = [
     'tealium_event', 'page_category', 'page_currency',
@@ -1977,7 +1986,7 @@
     'qp.utm_source', 'qp.utm_medium', 'qp.utm_campaign', 'qp.utm_term',
     'qp.utm_content', 'qp.utm_id', 'qp.utm_source_platform',
     'qp.utm_creative_format', 'qp.utm_marketing_tactic'
-  ].concat(TICKED_10_0, TICKED_10_2, TICKED_10_5, TICKED_10_12, [
+  ].concat(TICKED_10_0, TICKED_10_2, TICKED_10_5, TICKED_10_12, TICKED_10_15, [
     // Everything below this point is derived, not listed — see wireDefaults().
     'event', 'reddit_pixel_event_id_*', 'fb_event_id_*',
     'tci.event_id'
@@ -2821,6 +2830,7 @@
   MIGRATIONS.push({ v: '10.2', keys: TICKED_10_2 });
   MIGRATIONS.push({ v: '10.5', keys: TICKED_10_5 });
   MIGRATIONS.push({ v: '10.12', keys: TICKED_10_12 });
+  MIGRATIONS.push({ v: '10.15', keys: TICKED_10_15 });
   // ───────────────────────────────────────────────────────────────────────────
   // Storage — localStorage so captures survive tab closes and span tabs.
   // Clear between test runs.
