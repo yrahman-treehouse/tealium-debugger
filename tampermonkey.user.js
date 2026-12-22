@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tealium event capture — Treehouse
 // @namespace    treehouse.analytics
-// @version      10.15
+// @version      10.16
 // @description  Logs every utag view/link event, every client-to-server Tealium beacon (i.gif, /event) AND the vendor pixels the tags fire (Meta, GA4, Google Ads, UET/Bing, Clarity, Awin, Reddit, Addrevenue, Thribee, Meta CAPI Gateway, OpenAI, Snapchat, TikTok, LinkedIn, Google Ad Manager, Dignify chat) — plus a discovery survey of any third-party tracking endpoint NOT in the catalogue, attributed to the script that fired it. On-screen field picker and JSON/CSV export, persists across page loads and tabs.
 // @match        *://*.rentaroof.co.uk/*
 // @match        *://*.huurwoningen.nl/*
@@ -55,7 +55,7 @@
   // Shown on the TAGS pill while the panel is open. Must equal @version in the
   // header: the Chrome extension has no GM_info to read it from, so it lives
   // here too, and extension/build.py (run on every PR) fails if they differ.
-  var VERSION = '10.15';
+  var VERSION = '10.16';
   // ───────────────────────────────────────────────────────────────────────────
   // CATALOGUE — every attribute the picker offers.
   // Everything here is always CAPTURED; the picker controls what is DISPLAYED
@@ -64,17 +64,26 @@
   var CATALOGUE = [
     { name: 'Event', keys: [
       'tealium_event', 'page_category', 'page_currency', 'brand',
-      'page_country', 'page_language', 'ut.event', 'event', 'step_name'
-    ]},
+      'page_country', 'page_language', 'ut.event', 'event', 'step_name',
+      // Pararius Office (TealiumDataLayer.php): the Symfony route of the page.
+      'page_route'
+    ], labels: {
+      'page_route': 'Symfony route name (Pararius Office)'
+    }},
     { name: 'Interaction', keys: [
       'component_name', 'element_type', 'element_text',
       'interaction_id', 'interaction_type', 'destination_url',
       // Set by TealiumAdViewability.js on the ad_unit impression beacon, which
       // fires when GPT reports a slot as viewable (impressionViewable): the slot's
       // element id, e.g. hw-serp-…. The ad-unit path rides in element_text.
-      'ad_slot'
+      'ad_slot',
+      // Pararius Office component_engagement extras (assets/js/helpers/tealium.ts):
+      // content_language is nl or en only; field_name names the field that failed.
+      'content_language', 'field_name'
     ], labels: {
-      'ad_slot': 'GPT slot id on the ad_unit viewable impression'
+      'ad_slot': 'GPT slot id on the ad_unit viewable impression',
+      'content_language': 'Language of the content acted on (nl / en)',
+      'field_name': 'Form field the interaction is about'
     }},
     { name: 'Listing (ODP)', keys: [
       'odp.listing_id_short', 'odp.listing_id', 'odp.property', 'odp.title', 'odp.city',
@@ -163,8 +172,25 @@
       // is going anywhere other than your own machine.
       'monthly_income', 'employment_status', 'guarantor', 'age',
       'current_housing_situation', 'preferred_living_situation',
-      'number_of_tenants', 'preferred_rent_start_date', 'preferred_contract_period'
-    ]},
+      'number_of_tenants', 'preferred_rent_start_date', 'preferred_contract_period',
+      // Strings 'true' / 'false', like on the websites. tracking_excluded is what
+      // Tealium load rules and the Office JS helper gate on.
+      'is_internal', 'tracking_excluded', 'user_role'
+    ], labels: {
+      'is_internal':       'Staff login or admin (string true/false)',
+      'tracking_excluded': 'Page excluded from tracking (string)',
+      'user_role':         'anonymous / agent / private_landlord / admin'
+    }},
+    // Pararius Office only (crm apps/office, TealiumDataLayer.php). Set on every
+    // tracked page for a signed-in user; brand is pararius_office there.
+    { name: 'Pararius Office', keys: [
+      'office_client_id', 'office_package', 'office_landlord_type', 'office_user_id'
+    ], labels: {
+      'office_client_id':     'Office client (account) id',
+      'office_package':       'Client package (private, agent, …)',
+      'office_landlord_type': 'Landlord type, private package only',
+      'office_user_id':       'Office user id, never for guests'
+    }},
     // 'labels' is optional and only worth filling in where the raw name does not
     // explain itself. The raw key is always shown alongside the label, because it
     // is the name you need when searching Tealium or the Network tab — the label
@@ -869,7 +895,11 @@
       // click ids without Targeting consent") removes the click ids from a
       // visitor without C0004 and keeps only which network the click came from.
       // So it shows on i.gif beacons, never in utag_data, and only without C0004.
-      'paid_click_source'
+      'paid_click_source',
+      // Pararius Office copies these from the URL into utag_data as top-level
+      // keys (no qp. prefix), only when the value matches ^[A-Za-z0-9._~|:-]{1,100}$.
+      'utm_source', 'utm_medium', 'utm_campaign', 'gclid', 'gbraid', 'wbraid',
+      'fbclid', 'msclkid', 'ttclid', 'li_fat_id', 'rdt_cid'
     ], labels: {
       'qp.utm_source':          'Traffic source (google, newsletter …)',
       'qp.utm_medium':          'Medium (cpc, email, social …)',
@@ -880,7 +910,18 @@
       'qp.utm_source_platform': 'Buying platform (DV360, SA360 …)',
       'qp.utm_creative_format': 'Creative format',
       'qp.utm_marketing_tactic': 'Targeting tactic (remarketing …)',
-      'paid_click_source':       'Ad network of a click id, only without C0004'
+      'paid_click_source':       'Ad network of a click id, only without C0004',
+      'utm_source':   'utm_source in utag_data (Pararius Office)',
+      'utm_medium':   'utm_medium in utag_data (Pararius Office)',
+      'utm_campaign': 'utm_campaign in utag_data (Pararius Office)',
+      'gclid':        'Google Ads click id (Pararius Office)',
+      'gbraid':       'Google Ads click id, app-to-web (Office)',
+      'wbraid':       'Google Ads click id, web-to-app (Office)',
+      'fbclid':       'Meta click id (Pararius Office)',
+      'msclkid':      'Microsoft Ads click id (Pararius Office)',
+      'ttclid':       'TikTok click id (Pararius Office)',
+      'li_fat_id':    'LinkedIn click id (Pararius Office)',
+      'rdt_cid':      'Reddit click id (Pararius Office)'
     }},
     // ─────────────────────────────────────────────────────────────────────────
     // SCOPED GROUP. These are Reddit's own pixel parameters as they appear on the
@@ -1942,6 +1983,14 @@
   // 10.15: paid_click_source, set by the Collect strip extension on every web
   // profile since 03-12. Ticked so a reject-then-land test shows it at once.
   var TICKED_10_15 = ['paid_click_source'];
+  // 10.16: the Pararius Office data layer and interaction extras (crm stack
+  // #9508–#9520). New keys, ticked so an Office test session shows them at once.
+  var TICKED_10_16 = ['page_route', 'content_language', 'field_name',
+                      'is_internal', 'tracking_excluded', 'user_role',
+                      'office_client_id', 'office_package', 'office_landlord_type',
+                      'office_user_id', 'utm_source', 'utm_medium', 'utm_campaign',
+                      'gclid', 'gbraid', 'wbraid', 'fbclid', 'msclkid', 'ttclid',
+                      'li_fat_id', 'rdt_cid'];
   // Ticked on first run.
   var DEFAULT_ON = [
     'tealium_event', 'page_category', 'page_currency',
@@ -1986,7 +2035,7 @@
     'qp.utm_source', 'qp.utm_medium', 'qp.utm_campaign', 'qp.utm_term',
     'qp.utm_content', 'qp.utm_id', 'qp.utm_source_platform',
     'qp.utm_creative_format', 'qp.utm_marketing_tactic'
-  ].concat(TICKED_10_0, TICKED_10_2, TICKED_10_5, TICKED_10_12, TICKED_10_15, [
+  ].concat(TICKED_10_0, TICKED_10_2, TICKED_10_5, TICKED_10_12, TICKED_10_15, TICKED_10_16, [
     // Everything below this point is derived, not listed — see wireDefaults().
     'event', 'reddit_pixel_event_id_*', 'fb_event_id_*',
     'tci.event_id'
@@ -2831,6 +2880,7 @@
   MIGRATIONS.push({ v: '10.5', keys: TICKED_10_5 });
   MIGRATIONS.push({ v: '10.12', keys: TICKED_10_12 });
   MIGRATIONS.push({ v: '10.15', keys: TICKED_10_15 });
+  MIGRATIONS.push({ v: '10.16', keys: TICKED_10_16 });
   // ───────────────────────────────────────────────────────────────────────────
   // Storage — localStorage so captures survive tab closes and span tabs.
   // Clear between test runs.
