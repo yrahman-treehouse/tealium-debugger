@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tealium event capture — Treehouse
 // @namespace    treehouse.analytics
-// @version      10.16
+// @version      10.17
 // @description  Logs every utag view/link event, every client-to-server Tealium beacon (i.gif, /event) AND the vendor pixels the tags fire (Meta, GA4, Google Ads, UET/Bing, Clarity, Awin, Reddit, Addrevenue, Thribee, Meta CAPI Gateway, OpenAI, Snapchat, TikTok, LinkedIn, Google Ad Manager, Dignify chat) — plus a discovery survey of any third-party tracking endpoint NOT in the catalogue, attributed to the script that fired it. On-screen field picker and JSON/CSV export, persists across page loads and tabs.
 // @match        *://*.rentaroof.co.uk/*
 // @match        *://*.huurwoningen.nl/*
@@ -55,7 +55,7 @@
   // Shown on the TAGS pill while the panel is open. Must equal @version in the
   // header: the Chrome extension has no GM_info to read it from, so it lives
   // here too, and extension/build.py (run on every PR) fails if they differ.
-  var VERSION = '10.16';
+  var VERSION = '10.17';
   // ───────────────────────────────────────────────────────────────────────────
   // CATALOGUE — every attribute the picker offers.
   // Everything here is always CAPTURED; the picker controls what is DISPLAYED
@@ -433,6 +433,11 @@
       'va.properties.6605': 'Paid Conversion - Trial Addrevenue Channel ID',
       'va.properties.6608': 'HW - Gclid at Trial Start',
       'va.properties.6609': 'HW - Latest Consented Gclid',
+      'va.properties.6628': 'Office - Customer ID',
+      'va.properties.6629': 'Office - Listing Submission Event ID',
+      'va.properties.6630': 'Office - Listing Submission Google Date Time',
+      'va.properties.6631': 'Office - Verification Event ID',
+      'va.properties.6632': 'Office - Verification Google Date Time',
       'va.flags.27': 'Returning visitor',
       'va.flags.5088': 'Is Registered User',
       'va.flags.5111': 'Is Registered User Only',
@@ -454,6 +459,8 @@
       'va.flags.6572': 'TPT - Reversed Send',
       'va.flags.6573': 'HW - Paid Gads Send',
       'va.flags.6584': 'HW - Paid Addrevenue Send',
+      'va.flags.6633': 'HW - Listing Submission Gads Send',
+      'va.flags.6634': 'HW - Landlord Verified Gads Send',
       'va.badges.30': 'Fan',
       'va.badges.31': 'Frequent visitor',
       'va.badges.32': 'Unbadged',
@@ -486,6 +493,7 @@
       'va.property_lists.5090': 'Latest Consent Decision',
       'va.property_lists.5090.*': 'Latest Consent Decision (one entry)',
       'va.secondary_ids.5082': 'Customer ID VID',
+      'va.secondary_ids.6638': 'Office Customer ID VID',
       'va.current_visit.metrics.7': 'This visit · Event count',
       'va.current_visit.metrics.12': 'This visit · Visit duration',
       'va.current_visit.dates.10': 'This visit · Visit start',
