@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tealium event capture — Treehouse
 // @namespace    treehouse.analytics
-// @version      10.17
+// @version      10.18
 // @description  Logs every utag view/link event, every client-to-server Tealium beacon (i.gif, /event) AND the vendor pixels the tags fire (Meta, GA4, Google Ads, UET/Bing, Clarity, Awin, Reddit, Addrevenue, Thribee, Meta CAPI Gateway, OpenAI, Snapchat, TikTok, LinkedIn, Google Ad Manager, Dignify chat) — plus a discovery survey of any third-party tracking endpoint NOT in the catalogue, attributed to the script that fired it. On-screen field picker and JSON/CSV export, persists across page loads and tabs.
 // @match        *://*.rentaroof.co.uk/*
 // @match        *://*.huurwoningen.nl/*
@@ -55,7 +55,7 @@
   // Shown on the TAGS pill while the panel is open. Must equal @version in the
   // header: the Chrome extension has no GM_info to read it from, so it lives
   // here too, and extension/build.py (run on every PR) fails if they differ.
-  var VERSION = '10.17';
+  var VERSION = '10.18';
   // ───────────────────────────────────────────────────────────────────────────
   // CATALOGUE — every attribute the picker offers.
   // Everything here is always CAPTURED; the picker controls what is DISPLAYED
@@ -175,8 +175,16 @@
       'number_of_tenants', 'preferred_rent_start_date', 'preferred_contract_period',
       // Strings 'true' / 'false', like on the websites. tracking_excluded is what
       // Tealium load rules and the Office JS helper gate on.
-      'is_internal', 'tracking_excluded', 'user_role'
+      'is_internal', 'tracking_excluded', 'user_role',
+      // Who performed the event (front-end #23173): set in utag_data and on every
+      // server-side event from a visitor request. human means no agent or
+      // automation signal was found, not a proven person. name and source are
+      // only present when there is evidence (Cloudflare category, webdriver, UA).
+      'actor.type', 'actor.name', 'actor.source'
     ], labels: {
+      'actor.type':        'Who did it: human / ai_agent / automation',
+      'actor.name':        'Which agent or tool (chatgpt.com, webdriver…)',
+      'actor.source':      'Evidence: cloudflare / client_automation / …',
       'is_internal':       'Staff login or admin (string true/false)',
       'tracking_excluded': 'Page excluded from tracking (string)',
       'user_role':         'anonymous / agent / private_landlord / admin'
@@ -576,9 +584,13 @@
     // that reason: a first-party cookie leaving the browser is a decision
     // somebody made in Tealium, not something the site does by itself.
     { name: 'Site cookies', keys: [
-      'cp.trace_id', 'cp.latest_search_locations'
+      'cp.trace_id', 'cp.latest_search_locations',
+      // Session cookie set by the inline utag_data script only when the browser
+      // reports navigator.webdriver; the server then sends actor.* = automation.
+      'cp.th_actor'
     ], labels: {
-      'cp.latest_search_locations': 'Recent search locations, as stored by the site'
+      'cp.latest_search_locations': 'Recent search locations, as stored by the site',
+      'cp.th_actor':                'Automated browser seen this visit (webdriver)'
     }},
     { name: 'Browser / viewport', keys: [
       'browser.height', 'browser.width', 'browser.screen_height', 'browser.screen_width',
@@ -1999,6 +2011,9 @@
                       'office_user_id', 'utm_source', 'utm_medium', 'utm_campaign',
                       'gclid', 'gbraid', 'wbraid', 'fbclid', 'msclkid', 'ttclid',
                       'li_fat_id', 'rdt_cid'];
+  // 10.18: the actor.* keys and the th_actor cookie (front-end #23173). New keys,
+  // ticked so the first capture after release shows who performed each event.
+  var TICKED_10_18 = ['actor.type', 'actor.name', 'actor.source', 'cp.th_actor'];
   // Ticked on first run.
   var DEFAULT_ON = [
     'tealium_event', 'page_category', 'page_currency',
@@ -2043,7 +2058,7 @@
     'qp.utm_source', 'qp.utm_medium', 'qp.utm_campaign', 'qp.utm_term',
     'qp.utm_content', 'qp.utm_id', 'qp.utm_source_platform',
     'qp.utm_creative_format', 'qp.utm_marketing_tactic'
-  ].concat(TICKED_10_0, TICKED_10_2, TICKED_10_5, TICKED_10_12, TICKED_10_15, TICKED_10_16, [
+  ].concat(TICKED_10_0, TICKED_10_2, TICKED_10_5, TICKED_10_12, TICKED_10_15, TICKED_10_16, TICKED_10_18, [
     // Everything below this point is derived, not listed — see wireDefaults().
     'event', 'reddit_pixel_event_id_*', 'fb_event_id_*',
     'tci.event_id'
@@ -2889,6 +2904,7 @@
   MIGRATIONS.push({ v: '10.12', keys: TICKED_10_12 });
   MIGRATIONS.push({ v: '10.15', keys: TICKED_10_15 });
   MIGRATIONS.push({ v: '10.16', keys: TICKED_10_16 });
+  MIGRATIONS.push({ v: '10.18', keys: TICKED_10_18 });
   // ───────────────────────────────────────────────────────────────────────────
   // Storage — localStorage so captures survive tab closes and span tabs.
   // Clear between test runs.
